@@ -121,7 +121,9 @@ func (a *Application) Front() error {
 	if err := a.front.init(&conf); err != nil {
 		a.Conf.MaintenanceMode = true
 	}
-	a.ModTags = a.front.storage.modTags
+	if a.front.storage != nil {
+		a.ModTags = a.front.storage.modTags
+	}
 	return nil
 }
 

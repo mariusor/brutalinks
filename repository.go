@@ -43,6 +43,9 @@ func (r *repository) APIBaseURL() vocab.IRI {
 }
 
 func (r *repository) Close() error {
+	if r == nil || r.st == nil {
+		return nil
+	}
 	return r.st.Close()
 }
 

@@ -189,9 +189,11 @@ func (h *handler) Routes(c *config.Configuration) func(chi.Router) {
 				r.With(TagChecks, LoadMw, Deps(Moderations), h.ModerationListing, SortByDate).
 					Get("/t/{tag}", h.HandleShow)
 
-				selfID := h.storage.fedbox.Service().ID
-				r.With(SelfChecks(selfID), LoadMw, SortByScore).Get("/self", h.HandleShow)
-				r.With(FederatedChecks(selfID), LoadMw, SortByScore).Get("/federated", h.HandleShow)
+				if h.storage != nil && h.storage.fedbox != nil {
+					selfID := h.storage.fedbox.Service().ID
+					r.With(SelfChecks(selfID), LoadMw, SortByScore).Get("/self", h.HandleShow)
+					r.With(FederatedChecks(selfID), LoadMw, SortByScore).Get("/federated", h.HandleShow)
+				}
 
 				r.With(h.NeedsSessions, h.ValidateLoggedIn(h.v.RedirectToErrors), Deps(Follows),
 					FollowedChecks, LoadMw, SortByDate).Get("/followed", h.HandleShow)
