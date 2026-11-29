@@ -68,7 +68,7 @@ func HashFromString(s string) Hash {
 
 // String returns the hash as a string
 func (h Hash) String() string {
-	if uu, err := uuid.ParseBytes(h); err == nil {
+	if uu, err := uuid.FromBytes(h); err == nil {
 		return uu.String()
 	}
 	return string(h)

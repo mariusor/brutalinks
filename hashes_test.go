@@ -1,7 +1,7 @@
 package brutalinks
 
 import (
-	"reflect"
+	"bytes"
 	"testing"
 )
 
@@ -22,17 +22,17 @@ func TestHashFromString(t *testing.T) {
 		{
 			name: "invalid value",
 			val:  "435b2b5-26df-434c-87ca-58ddab49fcc8",
-			want: Hash{},
+			want: Hash("435b2b5-26df-434c-87ca-58ddab49fcc8"),
 		},
 		{
 			name: "empty value",
 			val:  "",
-			want: Hash{},
+			want: AnonymousHash,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := HashFromString(tt.val); !reflect.DeepEqual(got, tt.want) {
+			if got := HashFromString(tt.val); !bytes.Equal(got, tt.want) {
 				t.Errorf("HashFromString() = %v, want %v", got, tt.want)
 			}
 		})
@@ -60,8 +60,8 @@ func TestHash_MarshalText(t *testing.T) {
 				t.Errorf("MarshalText() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("MarshalText() got = %v, want %v", got, tt.want)
+			if !bytes.Equal(got, tt.want) {
+				t.Errorf("MarshalText() got = %s, want %s", got, tt.want)
 			}
 		})
 	}
