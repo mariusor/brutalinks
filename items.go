@@ -189,12 +189,12 @@ func updateItemFromRequest(r *http.Request, author Account, i *Item) error {
 		i.UpdatedAt = now
 	}
 	if parent := HashFromString(r.PostFormValue("parent")); parent.IsValid() {
-		if i.Parent == nil || i.Parent.ID() != parent {
+		if i.Parent == nil || !bytes.Equal(i.Parent.ID(), parent) {
 			i.Parent = &Item{Hash: parent}
 		}
 	}
 	if op := HashFromString(r.PostFormValue("op")); op.IsValid() {
-		if i.OP != nil || i.OP.ID() != op {
+		if i.OP != nil || !bytes.Equal(i.OP.ID(), op) {
 			i.OP = &Item{Hash: op}
 		}
 	}

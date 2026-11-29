@@ -75,7 +75,7 @@ func (h *handler) init(c *appConfig) error {
 
 	h.conf = c
 
-	h.storage, err = ActivityPubService(c)
+	h.storage, err = ConnectToActivityPubService(c)
 	if err != nil {
 		h.conf.MaintenanceMode = true
 		c.Logger.WithContext(log.Ctx{"err": err.Error(), "service": h.conf.APIURL}).Warnf("error connecting to ActivityPub actor")
@@ -179,116 +179,6 @@ func (v *view) SetSecurityHeaders(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	}
 	return http.HandlerFunc(fn)
-}
-
-// loadAccountData is used so we don't stomp over the values already stored in the session's account
-func loadAccountData(a *Account, b Account) {
-	if a.Hash != b.Hash {
-		return
-	}
-	if len(a.Handle) == 0 && len(b.Handle) > 0 {
-		a.Handle = b.Handle
-	}
-	if a.CreatedAt.IsZero() && !b.CreatedAt.IsZero() {
-		a.CreatedAt = b.CreatedAt
-	}
-	if a.CreatedBy == nil && b.CreatedBy != nil {
-		a.CreatedBy = b.CreatedBy
-	}
-	if a.UpdatedAt.IsZero() && !b.UpdatedAt.IsZero() {
-		a.UpdatedAt = b.UpdatedAt
-	}
-	if a.Metadata == nil && b.Metadata != nil {
-		a.Metadata = b.Metadata
-	}
-	if a.Metadata != nil && b.Metadata != nil {
-		if len(a.Metadata.ID) == 0 && len(b.Metadata.ID) > 0 {
-			a.Metadata.ID = b.Metadata.ID
-		}
-		if a.Metadata.Key == nil && b.Metadata.Key != nil {
-			a.Metadata.Key = b.Metadata.Key
-		}
-		if a.Metadata.OutboxUpdated.IsZero() && !b.Metadata.OutboxUpdated.IsZero() {
-			a.Metadata.OutboxUpdated = b.Metadata.OutboxUpdated
-		}
-		if len(b.Metadata.Outbox) > 0 {
-			for _, ob := range b.Metadata.Outbox {
-				if !a.Metadata.Outbox.Contains(ob) {
-					a.Metadata.Outbox = append(a.Metadata.Outbox, ob)
-				}
-			}
-		}
-		if len(b.Metadata.Tags) > 0 {
-			for _, tt := range b.Metadata.Tags {
-				if !a.Metadata.Tags.Contains(tt) {
-					a.Metadata.Tags = append(a.Metadata.Tags, tt)
-				}
-			}
-		}
-		if len(a.Metadata.Name) == 0 && len(b.Metadata.Name) > 0 {
-			a.Metadata.Name = b.Metadata.Name
-		}
-		if len(a.Metadata.Blurb) == 0 && len(b.Metadata.Blurb) > 0 {
-			a.Metadata.Blurb = b.Metadata.Blurb
-		}
-		if len(a.Metadata.AuthorizationEndPoint) == 0 && len(b.Metadata.AuthorizationEndPoint) > 0 {
-			a.Metadata.AuthorizationEndPoint = b.Metadata.AuthorizationEndPoint
-		}
-		if len(a.Metadata.FollowersIRI) == 0 && len(b.Metadata.FollowersIRI) > 0 {
-			a.Metadata.FollowersIRI = b.Metadata.FollowersIRI
-		}
-		if len(a.Metadata.FollowingIRI) == 0 && len(b.Metadata.FollowingIRI) > 0 {
-			a.Metadata.FollowingIRI = b.Metadata.FollowingIRI
-		}
-		if len(a.Metadata.InboxIRI) == 0 && len(b.Metadata.InboxIRI) > 0 {
-			a.Metadata.InboxIRI = b.Metadata.InboxIRI
-		}
-		if len(a.Metadata.OutboxIRI) == 0 && len(b.Metadata.OutboxIRI) > 0 {
-			a.Metadata.OutboxIRI = b.Metadata.OutboxIRI
-		}
-		if len(a.Metadata.LikedIRI) == 0 && len(b.Metadata.LikedIRI) > 0 {
-			a.Metadata.LikedIRI = b.Metadata.LikedIRI
-		}
-		if len(a.Metadata.URL) == 0 && len(b.Metadata.URL) > 0 {
-			a.Metadata.URL = b.Metadata.URL
-		}
-		if a.Metadata.OAuth.Token == nil && b.Metadata.OAuth.Token != nil {
-			a.Metadata.OAuth.Token = b.Metadata.OAuth.Token
-		}
-		if len(a.Metadata.OAuth.Code) == 0 && len(b.Metadata.OAuth.Code) > 0 {
-			a.Metadata.OAuth.Code = b.Metadata.OAuth.Code
-		}
-		if len(a.Metadata.OAuth.State) == 0 && len(b.Metadata.OAuth.State) > 0 {
-			a.Metadata.OAuth.State = b.Metadata.OAuth.State
-		}
-		if len(a.Metadata.OAuth.Provider) == 0 && len(b.Metadata.OAuth.Provider) > 0 {
-			a.Metadata.OAuth.Provider = b.Metadata.OAuth.Provider
-		}
-	}
-	if a.Pub == nil && b.Pub != nil {
-		a.Pub = b.Pub
-	}
-	if len(a.Followers) == 0 && len(b.Followers) > 0 {
-		a.Followers = b.Followers
-	}
-	if len(a.Following) == 0 && len(b.Following) > 0 {
-		a.Following = b.Following
-	}
-	if len(a.Blocked) == 0 && len(b.Blocked) > 0 {
-		a.Blocked = b.Blocked
-	}
-	if len(a.Ignored) == 0 && len(b.Ignored) > 0 {
-		a.Ignored = b.Ignored
-	}
-	if a.Parent == nil && b.Parent != nil {
-		a.Parent = b.Parent
-	}
-	if len(a.children) == 0 && len(b.children) > 0 {
-		a.children = b.children
-	}
-	if a.Flags == 0 && b.Flags > 0 {
-		a.Flags = b.Flags
-	}
 }
 
 func (v *view) LoadSession(next http.Handler) http.Handler {

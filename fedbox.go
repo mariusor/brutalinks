@@ -73,6 +73,14 @@ func WithURL(s string) OptionFn {
 	}
 }
 
+func WithService(act *vocab.Actor) OptionFn {
+	return func(f *fedbox) error {
+		f.pub = act
+		f.conf.BaseURL = act.ID
+		return nil
+	}
+}
+
 func WithUserAgent(u string) OptionFn {
 	return func(f *fedbox) error {
 		f.conf.UserAgent = u
@@ -99,25 +107,13 @@ func NewClient(o ...OptionFn) (*fedbox, error) {
 		}
 	}
 
-	options := make([]client.OptionFn, 0)
-	options = append(options,
-		client.WithLogger(f.conf.l.WithContext(log.Ctx{"log": "client"})),
-		client.SkipTLSValidation(f.conf.SkipTLSVerify),
-	)
+	if f.pub != nil {
+		return &f, nil
+	}
 
-	var tr http.RoundTripper = &http.Transport{}
-	if f.conf.CachePath != "" {
-		tr = cache.Private(tr, cache.FS(f.conf.CachePath))
-	}
-	cl := f.Client(nil)
-	service, err := cl.Actor(ctx, f.conf.BaseURL)
-	if err != nil {
-		return &f, err
-	}
-	return &f, vocab.OnActor(service, func(a *vocab.Actor) error {
-		f.pub = a
-		return nil
-	})
+	var err error
+	f.pub, err = f.Client(nil).Actor(ctx, f.conf.BaseURL)
+	return &f, err
 }
 
 func (f *fedbox) normaliseIRI(i vocab.IRI) vocab.IRI {

@@ -3,9 +3,7 @@ package brutalinks
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -73,6 +71,7 @@ func createDynamicOAuth2Client(cl *http.Client, actor vocab.IRI, conf *appConfig
 		contacts = append(contacts, author)
 	}
 	registerData := box.ClientRegistrationRequest{
+		ClientID:                conf.BuildOAuth2ClientURL(),
 		RedirectUris:            []string{conf.buildOAuth2RedirectURL()},
 		ClientName:              conf.HostName,
 		TokenEndpointAuthMethod: "client_secret_basic",
@@ -111,10 +110,10 @@ func createDynamicOAuth2Client(cl *http.Client, actor vocab.IRI, conf *appConfig
 	return &regRespData, nil
 }
 
-func TryOAuth2ClientRegistration(fedboxIRI vocab.IRI, conf *appConfig) (*box.ClientConfig, error) {
+func TryOAuth2ClientRegistration(serverIRI vocab.IRI, conf *appConfig) (*box.ClientConfig, error) {
 	cl := http.DefaultClient
 
-	regRespData, err := createDynamicOAuth2Client(cl, fedboxIRI, conf)
+	regRespData, err := createDynamicOAuth2Client(cl, serverIRI, conf)
 	if err != nil {
 		return nil, err
 	}
@@ -130,45 +129,12 @@ func TryOAuth2ClientRegistration(fedboxIRI vocab.IRI, conf *appConfig) (*box.Cli
 	return &auth, nil
 }
 
-func (r repository) GetOauth2Config(provider string) oauth2.Config {
-	var conf oauth2.Config
-	switch strings.ToLower(provider) {
-	case "github":
-		conf.ClientID = os.Getenv("GITHUB_KEY")
-		conf.ClientSecret = os.Getenv("GITHUB_SECRET")
-		conf.Endpoint = oauth2.Endpoint{
-			AuthURL:  "https://github.com/login/oauth/authorize",
-			TokenURL: "https://github.com/login/oauth/access_token",
-		}
-		conf.RedirectURL = fmt.Sprintf("%s/auth/%s/callback", r.SelfURL, provider)
-	case "gitlab":
-		conf.ClientID = os.Getenv("GITLAB_KEY")
-		conf.ClientSecret = os.Getenv("GITLAB_SECRET")
-		conf.Endpoint = oauth2.Endpoint{
-			AuthURL:  "https://gitlab.com/login/oauth/authorize",
-			TokenURL: "https://gitlab.com/login/oauth/access_token",
-		}
-		conf.RedirectURL = fmt.Sprintf("%s/auth/%s/callback", r.SelfURL, provider)
-	case "facebook":
-		conf.ClientID = os.Getenv("FACEBOOK_KEY")
-		conf.ClientSecret = os.Getenv("FACEBOOK_SECRET")
-		conf.Endpoint = oauth2.Endpoint{
-			AuthURL:  "https://graph.facebook.com/oauth/authorize",
-			TokenURL: "https://graph.facebook.com/oauth/access_token",
-		}
-		conf.RedirectURL = fmt.Sprintf("%s/auth/%s/callback", r.SelfURL, provider)
-	case "google":
-		conf.ClientID = os.Getenv("GOOGLE_KEY")
-		conf.ClientSecret = os.Getenv("GOOGLE_SECRET")
-		conf.Endpoint = oauth2.Endpoint{
-			AuthURL:  "https://accounts.google.com/o/oauth2/auth", // access_type=offline
-			TokenURL: "https://accounts.google.com/o/oauth2/token",
-		}
-		conf.RedirectURL = fmt.Sprintf("%s/auth/%s/callback", r.SelfURL, provider)
-	case "fedbox":
-		fallthrough
-	default:
-		conf = r.fedbox.cred.Conf
+func (r repository) GetOauth2Config(authority string) oauth2.Config {
+	if strings.HasPrefix(r.conf.APIURL, authority) {
+		return r.fedbox.cred.Conf
 	}
-	return conf
+	return oauth2.Config{
+		ClientID:    r.conf.BuildOAuth2ClientURL(),
+		RedirectURL: r.conf.buildOAuth2RedirectURL(),
+	}
 }

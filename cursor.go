@@ -1,6 +1,7 @@
 package brutalinks
 
 import (
+	"bytes"
 	"sort"
 	"time"
 
@@ -34,7 +35,7 @@ func (r RenderableList) Items() ItemCollection {
 
 func (r RenderableList) Contains(ren Renderable) bool {
 	for _, rr := range r {
-		if rr.Type() == ren.Type() && rr.ID() == ren.ID() {
+		if rr.Type() == ren.Type() && bytes.Equal(rr.ID(), ren.ID()) {
 			return true
 		}
 	}

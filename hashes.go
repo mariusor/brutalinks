@@ -1,6 +1,7 @@
 package brutalinks
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
 
@@ -9,11 +10,11 @@ import (
 )
 
 // Hash is a local type for string, it should hold a [32]byte array actually
-type Hash uuid.UUID
+type Hash []byte
 
 // AnonymousHash is the sha hash for the anonymous account
 var (
-	AnonymousHash = Hash{}
+	AnonymousHash = Hash{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 	SystemHash    = Hash{0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 )
 
@@ -22,7 +23,7 @@ func HashFromIRI(i vocab.IRI) Hash {
 	pieces := strings.Split(strings.TrimRight(i.String(), "/"), "/")
 	for i := len(pieces) - 1; i >= 0; i-- {
 		piece := pieces[i]
-		if h := HashFromString(piece); h != AnonymousHash {
+		if h := HashFromString(piece); !bytes.Equal(h, AnonymousHash) {
 			return h
 		}
 	}
@@ -56,17 +57,21 @@ func HashFromString(s string) Hash {
 				break
 			}
 		}
-		return hh
+		return hh[:]
 	}
 	if u, err := uuid.Parse(s); err == nil {
-		return Hash(u)
+		hh, _ := u.MarshalBinary()
+		return hh
 	}
-	return AnonymousHash
+	return []byte(s)
 }
 
 // String returns the hash as a string
 func (h Hash) String() string {
-	return uuid.UUID(h).String()
+	if uu, err := uuid.ParseBytes(h); err == nil {
+		return uu.String()
+	}
+	return string(h)
 }
 
 // MarshalText
@@ -75,14 +80,15 @@ func (h Hash) MarshalText() ([]byte, error) {
 }
 
 func (h Hash) IsValid() bool {
-	return uuid.UUID(h).Time() > 0
+	ll := len(h)
+	return ll > 0 && h[ll-1] != 0
 }
 
 type Hashes []Hash
 
 func (h Hashes) Contains(s Hash) bool {
 	for _, hh := range h {
-		if hh == s {
+		if bytes.Equal(hh, s) {
 			return true
 		}
 	}

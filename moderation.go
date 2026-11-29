@@ -1,6 +1,7 @@
 package brutalinks
 
 import (
+	"bytes"
 	"html/template"
 	"strings"
 	"time"
@@ -340,7 +341,7 @@ func moderationGroupAtIndex(groups []*ModerationGroup, r ModerationOp) int {
 		}
 		if len(g.Requests) > 0 {
 			req := g.Requests[0]
-			if req.AP().GetType() != r.AP().GetType() || req.Hash == r.Hash {
+			if req.AP().GetType() != r.AP().GetType() || bytes.Equal(req.Hash, r.Hash) {
 				continue
 			}
 		}

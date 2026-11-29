@@ -1,6 +1,7 @@
 package brutalinks
 
 import (
+	"bytes"
 	"html/template"
 	"time"
 
@@ -150,7 +151,7 @@ func getItemFromList(p Renderable, items RenderableList) Renderable {
 	var findOrDescendFn func(collection RenderableList) (Renderable, bool)
 	findOrDescendFn = func(collection RenderableList) (Renderable, bool) {
 		for _, com := range collection {
-			if p.ID() == com.ID() {
+			if bytes.Equal(p.ID(), com.ID()) {
 				return com, true
 			}
 			if cur, found := findOrDescendFn(*com.Children()); found {
@@ -161,7 +162,7 @@ func getItemFromList(p Renderable, items RenderableList) Renderable {
 	}
 
 	for _, cur := range items {
-		if p.ID() == cur.ID() {
+		if bytes.Equal(p.ID(), cur.ID()) {
 			return cur
 		}
 		if cur, found := findOrDescendFn(*cur.Children()); found {

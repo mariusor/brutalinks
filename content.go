@@ -1,6 +1,7 @@
 package brutalinks
 
 import (
+	"bytes"
 	"html/template"
 	"sort"
 	"strings"
@@ -200,7 +201,7 @@ func (i *Item) IsTop() bool {
 
 func (i ItemCollection) Contains(cc Item) bool {
 	for _, com := range i {
-		if com.Hash == cc.Hash {
+		if bytes.Equal(com.Hash, cc.Hash) {
 			return true
 		}
 	}
@@ -275,7 +276,7 @@ type ItemPtrCollection []*Item
 
 func (h ItemPtrCollection) Contains(it Item) bool {
 	for _, hh := range h {
-		if hh.Hash == it.Hash {
+		if bytes.Equal(hh.Hash, it.Hash) {
 			return true
 		}
 	}
@@ -323,13 +324,13 @@ func parentByHash(t RenderableList, cur Renderable) Renderable {
 		switch c := cur.(type) {
 		case *Item:
 			if c.Parent != nil && c.Parent.IsValid() {
-				if c.Parent.ID() == n.ID() {
+				if bytes.Equal(c.Parent.ID(), n.ID()) {
 					return n
 				}
 			}
 		case *Account:
 			if c.CreatedBy.IsValid() {
-				if c.CreatedBy.ID() == n.ID() {
+				if bytes.Equal(c.CreatedBy.ID(), n.ID()) {
 					return n
 				}
 			}

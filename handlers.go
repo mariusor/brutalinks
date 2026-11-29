@@ -151,7 +151,7 @@ func (h *handler) HandleModerationDelete(w http.ResponseWriter, r *http.Request)
 }
 
 // HandleModerationDelete serves /moderation/{hash}/discuss GET request
-func (h *handler) HandleModerationDiscuss(w http.ResponseWriter, r *http.Request) {
+func (h *handler) HandleModerationDiscuss(_ http.ResponseWriter, _ *http.Request) {
 }
 
 // HandleDelete serves /{year}/{month}/{day}/{hash}/rm POST request
@@ -217,12 +217,12 @@ func (h *handler) HandleVoting(w http.ResponseWriter, r *http.Request) {
 	case Nay:
 		multiplier = -1
 	}
-	url := ItemPermaLink(&p)
+	permaUrl := ItemPermaLink(&p)
 
 	if acc.IsLogged() {
 		backUrl := r.Header.Get("Referer")
-		if !strings.Contains(backUrl, url) && strings.Contains(backUrl, Instance.BaseURL.String()) {
-			url = fmt.Sprintf("%s#li-%s", backUrl, p.Hash)
+		if !strings.Contains(backUrl, permaUrl) && strings.Contains(backUrl, Instance.BaseURL.String()) {
+			permaUrl = fmt.Sprintf("%s#li-%s", backUrl, p.Hash)
 		}
 		v := Vote{
 			SubmittedBy: acc,
@@ -238,13 +238,13 @@ func (h *handler) HandleVoting(w http.ResponseWriter, r *http.Request) {
 			})("Error: Unable to save vote")
 			h.v.addFlashMessage(Error, w, r, "Unable to save vote")
 		} else {
-			h.v.saveAccountToSession(w, r, acc)
+			_ = h.v.saveAccountToSession(w, r, acc)
 		}
 	} else {
 		h.v.addFlashMessage(Error, w, r, "unable to vote as current user")
 	}
 	acc.Metadata.InvalidateOutbox()
-	h.v.Redirect(w, r, url, http.StatusFound)
+	h.v.Redirect(w, r, permaUrl, http.StatusFound)
 }
 
 func (h *handler) FollowAccount(w http.ResponseWriter, r *http.Request) {
@@ -643,11 +643,20 @@ func (h *handler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	if len(wf) > 0 {
 		var a *vocab.Actor
 		if a, err = repo.loadWebfingerActorFromIRI(ctx, authority, wf); err == nil {
-			acct := Account{}
-			_ = acct.FromActivityPub(a)
+			acct, err := repo.account(ctx, filters.SameContext(a.ID))
 			// NOTE(marius): make sure we have a copy of the actor locally?
-			_ = h.storage.Save(a)
-			accts = append(accts, acct)
+			if err != nil {
+				acct = new(Account)
+				if err = acct.FromActivityPub(a); err == nil {
+					err = repo.Save(a)
+				}
+			}
+			if err == nil {
+				accts = append(accts, *acct)
+			} else {
+				lCtx := log.Ctx{"handle": handle, "err": err}
+				h.errFn(lCtx)("failed to load account")
+			}
 		}
 	}
 
@@ -658,7 +667,14 @@ func (h *handler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var acct Account
-	config := h.storage.GetOauth2Config(fedboxProvider)
+	config := h.storage.GetOauth2Config(authority)
+	if config.ClientID == "" {
+		if boxConf, err := TryOAuth2ClientRegistration(vocab.IRI(authority), h.storage.conf); err == nil {
+			config.ClientID = boxConf.ClientID
+			config.ClientSecret = boxConf.ClientSecret
+			config.RedirectURL = boxConf.RedirectURL
+		}
+	}
 	var state string
 	for _, acct = range accts {
 		_ = vocab.OnActor(acct.AP(), func(a *vocab.Actor) error {
@@ -745,7 +761,7 @@ func (h *handler) ValidateItemAuthor(op string) Handler {
 					ctxtErr(next, w, r, errors.NewNotFound(err, "item"))
 					return
 				}
-				if p.SubmittedBy.Hash != acc.Hash {
+				if !bytes.Equal(p.SubmittedBy.Hash, acc.Hash) {
 					url.Path = path.Dir(url.Path)
 					h.v.addFlashMessage(Error, w, r, fmt.Sprintf("Unable to %s item as current user", op))
 					h.v.Redirect(w, r, url.RequestURI(), http.StatusTemporaryRedirect)
@@ -960,7 +976,7 @@ func (h *handler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		h.v.HandleErrors(w, r, err)
 		return
 	}
-	if !a.IsValid() || !a.HasMetadata() || a.Metadata.ID == "" {
+	if a.Metadata == nil || a.Metadata.ID == "" /*|| !a.IsValid()*/ {
 		h.v.HandleErrors(w, r, errors.Newf("unable to save actor"))
 		return
 	}
@@ -1013,6 +1029,7 @@ func (h *handler) ShowOAuthClientIdentityMetadata(w http.ResponseWriter, r *http
 	uid, _ := uuid.FromBytes(uuidLike(h.conf.HostName))
 
 	m := box.ClientRegistrationRequest{
+		ClientID:                h.conf.BuildOAuth2ClientURL(),
 		ClientName:              h.conf.HostName,
 		TokenEndpointAuthMethod: "none",
 		GrantTypes:              []string{"authorization_code", "refresh_token", "client_credentials"},
@@ -1062,15 +1079,7 @@ func (h *handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	state := q.Get("state")
 	code := q.Get("code")
 	if len(code) == 0 {
-		redirWithError(fmt.Sprintf("%s error: Empty authentication token", provider))
-		return
-	}
-
-	conf := h.storage.GetOauth2Config(provider)
-	tok, err := conf.Exchange(r.Context(), code)
-	if err != nil {
-		h.errFn(log.Ctx{"err": err.Error()})("Unable to load token")
-		redirWithError(err.Error())
+		redirWithError(fmt.Sprintf("Empty authentication token"))
 		return
 	}
 
@@ -1090,6 +1099,17 @@ func (h *handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		redirWithError(fmt.Sprintf("Failed to login with %s", provider))
 		return
 	}
+	conf := h.storage.GetOauth2Config(provider)
+	conf.Endpoint.TokenURL = acct.Metadata.TokenEndPoint
+	conf.Endpoint.AuthURL = acct.Metadata.AuthorizationEndPoint
+
+	tok, err := conf.Exchange(r.Context(), code)
+	if err != nil {
+		h.errFn(log.Ctx{"err": err})("Unable to load token")
+		redirWithError(err.Error())
+		return
+	}
+
 	acct.Metadata.OAuth = OAuth{
 		State:    state,
 		Code:     code,

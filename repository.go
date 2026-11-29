@@ -1,6 +1,7 @@
 package brutalinks
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -74,7 +75,7 @@ func consumerStart(repo *repository, l log.Logger) {
 	}
 }
 
-func ActivityPubService(c *appConfig) (*repository, error) {
+func ConnectToActivityPubService(c *appConfig) (*repository, error) {
 	vocab.ItemTyperFunc = vocab.GetItemByType
 
 	l := c.Logger.WithContext(log.Ctx{"log": "api"})
@@ -95,6 +96,13 @@ func ActivityPubService(c *appConfig) (*repository, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	ctx := context.Background()
+	service, err := b.Client(ctx, nil).Actor(ctx, vocab.IRI(c.APIURL))
+	if err != nil {
+		return nil, errors.Annotatef(err, "unable to load the main service actor")
+	}
+
 	st, err := NewStorage(b.StoragePath())
 	if err != nil {
 		return nil, err
@@ -119,7 +127,7 @@ func ActivityPubService(c *appConfig) (*repository, error) {
 	}
 
 	repo.fedbox, err = NewClient(
-		WithURL(c.APIURL),
+		WithService(service),
 		WithUserAgent(ua),
 		WithLogger(c.Logger),
 		WithOAuth2(cred),
@@ -129,16 +137,16 @@ func ActivityPubService(c *appConfig) (*repository, error) {
 		return repo, err
 	}
 
-	actor := box.Author(repo.b, cred)
-	if actor == nil {
-		return repo, fmt.Errorf("invalid authorized Actor: %s", cred.IRI)
+	bAppActor := box.Author(repo.b, cred)
+	if bAppActor == nil {
+		return repo, errors.Newf("invalid authorized Actor: %s", cred.IRI)
 	}
-	if err = UpdateAppActor(repo, actor); err != nil {
-		return repo, fmt.Errorf("unable to update Actor: %s", cred.IRI)
+	if err = UpdateAppActor(repo, bAppActor); err != nil {
+		return repo, errors.Newf("unable to update Actor: %s", cred.IRI)
 	}
 
 	repo.app = new(Account)
-	if err = repo.app.FromActivityPub(actor); err != nil {
+	if err = repo.app.FromActivityPub(bAppActor); err != nil {
 		l.WithContext(log.Ctx{"err": err.Error()}).Errorf("unable to load instance Actor")
 	}
 	repo.app.Metadata.OAuth.Token = cred.Tok
@@ -710,15 +718,6 @@ func (r *repository) loadAccountsFollowers(_ context.Context, acc *Account) erro
 	return nil
 }
 
-func accountInCollection(ac Account, col AccountCollection) bool {
-	for _, fol := range col {
-		if fol.Hash == ac.Hash {
-			return true
-		}
-	}
-	return false
-}
-
 func (r *repository) loadAccountsFollowing(ctx context.Context, acc *Account) error {
 	if !acc.HasMetadata() || len(acc.Metadata.FollowersIRI) == 0 || acc.AP() == nil {
 		return nil
@@ -1146,7 +1145,7 @@ func renderablesEqual(r1, r2 Renderable) bool {
 	it1 := r1.AP()
 	it2 := r2.AP()
 	if vocab.IsNil(it1) || vocab.IsNil(it2) {
-		return r1.ID() == r2.ID()
+		return bytes.Equal(r1.ID(), r2.ID())
 	}
 	return it1.GetLink().Equals(it2.GetLink(), true)
 }
@@ -1155,7 +1154,7 @@ func itemsEqual(i1, i2 Item) bool {
 	it1 := i1.AP()
 	it2 := i2.AP()
 	if vocab.IsNil(it1) || vocab.IsNil(it2) {
-		return i1.Hash == i2.Hash
+		return bytes.Equal(i1.Hash, i2.Hash)
 	}
 	return it1.GetLink().Equals(it2.GetLink(), true)
 }
@@ -1164,15 +1163,9 @@ func accountsEqual(a1, a2 Account) bool {
 	it1 := a1.AP()
 	it2 := a2.AP()
 	if vocab.IsNil(it1) || vocab.IsNil(it2) {
-		return a1.Hash == a2.Hash
+		return bytes.Equal(a1.Hash, a2.Hash)
 	}
 	return it1.GetLink().Equals(it2.GetLink(), true)
-}
-
-func baseIRI(iri vocab.IRI) vocab.IRI {
-	u, _ := iri.URL()
-	u.Path = ""
-	return vocab.IRI(u.String())
 }
 
 func getAuthors(items ItemCollection) vocab.IRIs {
@@ -1261,28 +1254,28 @@ func (r *repository) loadItemsAuthors(ctx context.Context, items ...Item) (ItemC
 			if !auth.IsValid() || auth.Handle == "" {
 				continue
 			}
-			if it.SubmittedBy.IsValid() && it.SubmittedBy.Hash == auth.Hash {
+			if it.SubmittedBy.IsValid() && bytes.Equal(it.SubmittedBy.Hash, auth.Hash) {
 				it.SubmittedBy = &auth
 			}
-			if it.UpdatedBy.IsValid() && it.UpdatedBy.Hash == auth.Hash {
+			if it.UpdatedBy.IsValid() && bytes.Equal(it.UpdatedBy.Hash, auth.Hash) {
 				it.UpdatedBy = &auth
 			}
 			if !it.HasMetadata() {
 				continue
 			}
 			for i, to := range it.Metadata.To {
-				if to.IsValid() && to.Hash == auth.Hash {
+				if to.IsValid() && bytes.Equal(to.Hash, auth.Hash) {
 					it.Metadata.To[i] = auth
 				}
 			}
 			for i, cc := range it.Metadata.CC {
-				if cc.IsValid() && cc.Hash == auth.Hash {
+				if cc.IsValid() && bytes.Equal(cc.Hash, auth.Hash) {
 					it.Metadata.CC[i] = auth
 				}
 			}
 			for i, com := range it.children {
 				if ob, ok := com.(*Item); ok {
-					if com.IsValid() && ob.SubmittedBy.Hash == auth.Hash {
+					if com.IsValid() && bytes.Equal(ob.SubmittedBy.Hash, auth.Hash) {
 						ob.SubmittedBy = &auth
 						it.children[i] = ob
 					}
@@ -1326,7 +1319,8 @@ func accumulateAccountsFromCollection(col vocab.CollectionInterface) (AccountCol
 			continue
 		}
 		a := Account{}
-		if err := a.FromActivityPub(it); err == nil && a.IsValid() {
+		err := a.FromActivityPub(it)
+		if err == nil && a.IsValid() {
 			if len(a.Metadata.Tags) > 0 && deferredTagLoads != nil {
 				for _, t := range a.Metadata.Tags {
 					if t.Name == "" && t.Metadata.ID != "" {
@@ -1700,7 +1694,7 @@ func (r *repository) SaveVote(ctx context.Context, v Vote) (Vote, error) {
 		if !vot.SubmittedBy.IsValid() || !v.SubmittedBy.IsValid() {
 			continue
 		}
-		if vot.SubmittedBy.Hash == v.SubmittedBy.Hash {
+		if bytes.Equal(vot.SubmittedBy.Hash, v.SubmittedBy.Hash) {
 			exists = vot
 			break
 		}
@@ -2055,7 +2049,7 @@ func (r *repository) ModerateDelete(ctx context.Context, mod ModerationOp, autho
 		toDelete vocab.Item
 		actType  = vocab.DeleteType
 	)
-	if mod.Object.ID() != AnonymousHash {
+	if !bytes.Equal(mod.Object.ID(), AnonymousHash) {
 		r.errFn(log.Ctx{"item": mod.Object})(err.Error())
 		return mod, errors.NotFoundf("item hash is empty, can not delete")
 	}

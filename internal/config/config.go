@@ -82,10 +82,6 @@ const (
 
 	KeyMaintenanceMode = "MAINTENANCE_MODE"
 
-	KeyOAuth2App    = "OAUTH2_APP"
-	KeyFedBOXKey    = "OAUTH2_KEY"
-	KeyOAuth2Secret = "OAUTH2_SECRET"
-
 	KeySessionAuthKey = "SESS_AUTH_KEY"
 	KeySessionEncKey  = "SESS_ENC_KEY"
 	KeySessionBackend = "SESSIONS_BACKEND"

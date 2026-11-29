@@ -1,6 +1,7 @@
 package brutalinks
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"strings"
@@ -222,7 +223,7 @@ func (a Account) GetLink() string {
 
 // IsLogged should show if current user was loaded from a session
 func (a *Account) IsLogged() bool {
-	return a != nil && (!a.CreatedAt.IsZero() || (a.Hash != AnonymousHash && a.Handle != Anonymous))
+	return a != nil && (!a.CreatedAt.IsZero() || (!bytes.Equal(a.Hash, AnonymousHash) && a.Handle != Anonymous))
 }
 
 // HasIcon
@@ -257,7 +258,7 @@ func (a AccountCollection) First() (*Account, error) {
 
 func (a AccountCollection) Contains(b Account) bool {
 	for _, acc := range a {
-		if acc.Hash == b.Hash {
+		if bytes.Equal(acc.Hash, b.Hash) {
 			return true
 		}
 	}
@@ -340,7 +341,7 @@ func reparentAccounts(allAccounts *AccountPtrCollection) {
 	parFn := func(t AccountPtrCollection, cur *Account) *Account {
 		for _, n := range t {
 			if cur.CreatedBy.IsValid() {
-				if cur.CreatedBy.ID() == n.ID() {
+				if bytes.Equal(cur.CreatedBy.ID(), n.ID()) {
 					return n
 				}
 			}

@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	git.sr.ht/~mariusor/assets v0.0.0-20241011130619-ac139c364a49
-	git.sr.ht/~mariusor/box v0.0.0-20261128085622-bbed0f88d998
+	git.sr.ht/~mariusor/box v0.0.0-20261129145058-9ec5ed493f5a
 	git.sr.ht/~mariusor/cache v0.0.0-20260911160635-3a397efbb885
 	git.sr.ht/~mariusor/lw v0.0.0-20261123081753-504d91c384ed
 	git.sr.ht/~mariusor/mask v0.0.0-20250114195353-98705a6977b7

@@ -119,8 +119,8 @@ func ViewInit(c *appConfig, l log.Logger) (*view, error) {
 			"style":             v.style,
 			"integrity":         ass.Integrity,
 			"sameBase":          sameBasePath,
-			"sameHash":          func(h1, h2 Hash) bool { return h1 == h2 },
-			"sameAccount":       func(a1, a2 Account) bool { return a1.Hash == a2.Hash },
+			"sameHash":          func(h1, h2 Hash) bool { return bytes.Equal(h1, h2) },
+			"sameAccount":       func(a1, a2 Account) bool { return bytes.Equal(a1.Hash, a2.Hash) },
 			"fmtPubKey":         fmtPubKey,
 			"pluralize":         func(s string, cnt int) string { return pluralize(float64(cnt), s) },
 			"pasttensify":       pastTenseVerb,
@@ -238,7 +238,7 @@ func isParentAccount(a Renderable, r Renderable) bool {
 	case *Account:
 		parent = it.Parent
 	}
-	return parent.IsValid() && a.ID() == parent.ID()
+	return parent.IsValid() && bytes.Equal(a.ID(), parent.ID())
 }
 
 func canUserModerate(a *Account, g ModerationGroup) bool {
@@ -936,7 +936,7 @@ func showAccountBlockLink(by, current *Account) bool {
 	if !by.IsLogged() {
 		return false
 	}
-	if by.Hash == current.Hash {
+	if bytes.Equal(by.Hash, current.Hash) {
 		return false
 	}
 	if InOutbox(by, vocab.Block{
@@ -977,7 +977,7 @@ func showFollowLink(by, current *Account) bool {
 	if !by.IsLogged() {
 		return false
 	}
-	if by.Hash == current.Hash {
+	if bytes.Equal(by.Hash, current.Hash) {
 		return false
 	}
 	b := vocab.Block{
@@ -1004,7 +1004,7 @@ func showAccountReportLink(by, current *Account) bool {
 	if !by.IsLogged() {
 		return false
 	}
-	if by.Hash == current.Hash {
+	if bytes.Equal(by.Hash, current.Hash) {
 		return false
 	}
 	if InOutbox(by, vocab.Block{
